@@ -1,66 +1,108 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+"use client";
+
+import { useState } from "react";
+import { InputForm } from "@/components/input-form";
+import { OutputPanel } from "@/components/output-panel";
+import { defaultFormValues } from "@/lib/defaults";
+import type { GenerateRequest, GenerateResponse } from "@/types/experiment";
+
+const requiredFields: Array<keyof GenerateRequest> = ["product", "audience", "goal", "channel", "tone"];
 
 export default function Home() {
+  const [values, setValues] = useState<GenerateRequest>(defaultFormValues);
+  const [result, setResult] = useState<GenerateResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [resultVersion, setResultVersion] = useState(0);
+
+  function updateField(field: keyof GenerateRequest, value: string) {
+    setValues((current) => ({ ...current, [field]: value }));
+  }
+
+  function resetForm() {
+    setValues(defaultFormValues);
+    setResult(null);
+  }
+
+  async function handleSubmit() {
+    const hasBlankRequiredField = requiredFields.some((field) => !values[field]?.trim());
+
+    if (hasBlankRequiredField) {
+      setResult({
+        ok: false,
+        code: "INVALID_INPUT",
+        error: "Fill in Product, Audience, Goal, Channel, and Tone before generating.",
+      });
+      return;
+    }
+
+    setLoading(true);
+    setResult(null);
+
+    try {
+      const response = await fetch("/api/generate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(values),
+      });
+
+      const payload = (await response.json()) as GenerateResponse;
+      setResult(payload);
+      if (payload.ok) {
+        setResultVersion((current) => current + 1);
+      }
+    } catch (error) {
+      setResult({
+        ok: false,
+        code: "OPENAI_REQUEST_FAILED",
+        error: error instanceof Error ? error.message : "The request failed unexpectedly.",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className={styles.intro}>
-          <h1>To get started, edit the page.tsx file.</h1>
-          <p>
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <main className="pageShell">
+      <section className="hero">
+        <div className="hero__intro">
+          <p className="eyebrow">Heidi Growth AI Enablement challenge</p>
+          <h1>Experiment Copilot</h1>
+          <p className="hero__lede">
+            A working prototype for turning rough growth briefs into copy variants, experiment logic,
+            tracking requirements, and adoption-ready outputs.
+          </p>
+          <p className="hero__detail">
+            Focused on Heidi&apos;s onboarding experimentation workflow: from brief to ship-ready ticket.
           </p>
         </div>
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className={styles.secondary}
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+        <div className="hero__pills">
+          <span>10x faster experiment drafting</span>
+          <span>Structured for Growth teams</span>
+          <span>Ready for Notion / Jira</span>
         </div>
-      </main>
-    </div>
+      </section>
+
+      <section className="workflowStrip">
+        <article className="workflowCard">
+          <span>Chosen function</span>
+          <p>Onboarding experimentation</p>
+        </article>
+        <article className="workflowCard">
+          <span>Core bottleneck</span>
+          <p>Turning a vague growth idea into a measurable, trackable experiment ticket</p>
+        </article>
+        <article className="workflowCard">
+          <span>Output</span>
+          <p>Variants, hypothesis, metrics, guardrails, tracking checklist, and adoption notes</p>
+        </article>
+      </section>
+
+      <section className="workspace workspace--stacked">
+        <InputForm values={values} disabled={loading} onChange={updateField} onSubmit={handleSubmit} onReset={resetForm} />
+        <OutputPanel key={resultVersion} result={result} loading={loading} brief={values} />
+      </section>
+    </main>
   );
 }
